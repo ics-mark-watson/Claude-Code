@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>U.S.S. Enterprise — Auto-Destruct Sequence Simulator</title>
+<style>
+  :root{
+    --bg:#000000;
+    --orange:#ff9c00;
+    --amber:#ffcc66;
+    --blue:#9999ff;
+    --lav:#cc99cc;
+    --red:#cc4444;
+    --redbright:#ff3333;
+    --panel:#111116;
+    --text:#e8e8ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;background:var(--bg);
+    font-family:"Courier New",monospace;color:var(--text);
+    overflow-x:hidden;
+  }
+  #app{
+    min-height:100vh;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    padding:24px;position:relative;
+  }
+  .screen{
+    width:100%;max-width:900px;display:none;flex-direction:column;gap:16px;
+  }
+  .screen.active{display:flex;animation:fadein .5s ease-in;}
+  @keyframes fadein{from{opacity:0;}to{opacity:1;}}
+
+  .lcars-header{
+    display:flex;align-items:center;gap:12px;
+  }
+  .elbow{
+    width:70px;height:70px;background:var(--orange);
+    border-radius:70px 0 0 0;
+  }
+  .titlebar{
+    flex:1;background:var(--orange);color:#000;
+    font-weight:bold;letter-spacing:2px;padding:10px 20px;
+    border-radius:0 30px 30px 0;font-size:1.1em;
+  }
+  .subbar{
+    background:var(--blue);color:#000;padding:6px 20px;
+    border-radius:0 20px 20px 0;font-size:.85em;letter-spacing:1px;
+    margin-left:82px;
+  }
+
+  .panel{
+    background:var(--panel);border:1px solid #333;
+    border-radius:12px;padding:20px 24px;
+  }
+
+  h1,h2{margin:0 0 8px 0;}
+  p{line-height:1.5em;}
+  .mono{font-family:"Courier New",monospace;}
+
+  .btn{
+    background:var(--orange);color:#000;border:none;
+    padding:12px 26px;border-radius:24px;font-weight:bold;
+    letter-spacing:1px;cursor:pointer;font-family:inherit;
+    font-size:.95em;transition:transform .1s, background .2s;
+  }
+  .btn:hover{background:var(--amber);transform:translateY(-1px);}
+  .btn:active{transform:translateY(0);}
+  .btn.blue{background:var(--blue);}
+  .btn.blue:hover{background:#bcbcff;}
+  .btn.red{background:var(--red);color:#fff;}
+  .btn.red:hover{background:var(--redbright);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+
+  input[type=text]{
+    background:#000;border:1px solid var(--orange);color:var(--amber);
+    font-family:"Courier New",monospace;padding:10px 12px;border-radius:6px;
+    font-size:1em;letter-spacing:2px;width:220px;
+  }
+  input[type=text]:focus{outline:2px solid var(--blue);}
+
+  .code-card{
+    background:#1a1a20;border:1px dashed var(--lav);
+    border-radius:8px;padding:14px 18px;font-size:1.3em;
+    letter-spacing:3px;color:var(--amber);text-align:center;
+  }
+
+  .log{
+    background:#000;border:1px solid #333;border-radius:8px;
+    padding:14px 18px;height:180px;overflow-y:auto;font-size:.95em;
+    line-height:1.4em;
+  }
+  .log .line{margin-bottom:4px;}
+  .log .comp{color:var(--blue);}
+  .log .officer{color:var(--amber);}
+  .log .sys{color:var(--lav);font-style:italic;}
+
+  .stage-track{display:flex;gap:8px;}
+  .stage-dot{
+    flex:1;height:8px;border-radius:4px;background:#333;
+  }
+  .stage-dot.done{background:var(--orange);}
+
+  #screen-countdown .panel{border-color:var(--red);}
+  .clock{
+    font-size:5em;text-align:center;letter-spacing:4px;
+    color:var(--redbright);text-shadow:0 0 20px rgba(255,50,50,.8);
+    font-weight:bold;
+  }
+  .red-alert{
+    position:fixed;inset:0;pointer-events:none;z-index:1;
+    background:radial-gradient(circle at 50% 0%, rgba(255,0,0,.25), transparent 60%);
+    animation:pulse 1.4s infinite ease-in-out;opacity:0;
+  }
+  .red-alert.on{opacity:1;}
+  @keyframes pulse{0%,100%{opacity:.15;}50%{opacity:.55;}}
+
+  canvas#fx{position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;display:none;}
+
+  .footer-note{color:#666;font-size:.75em;text-align:center;margin-top:10px;}
+
+  .toggle{display:flex;align-items:center;gap:8px;font-size:.85em;color:#aaa;}
+
+  select{
+    background:#000;border:1px solid var(--blue);color:var(--blue);
+    padding:8px 10px;border-radius:6px;font-family:inherit;
+  }
+
+  .flash-white{
+    position:fixed;inset:0;background:#fff;opacity:0;z-index:20;pointer-events:none;
+  }
+
+  .center{text-align:center;}
+</style>
+</head>
+<body>
+
+<div class="red-alert" id="redAlert"></div>
+<div class="flash-white" id="flashWhite"></div>
+<canvas id="fx"></canvas>
+
+<div id="app">
+
+  <!-- INTRO -->
+  <div class="screen active" id="screen-intro">
+    <div class="lcars-header">
+      <div class="elbow"></div>
+      <div class="titlebar">U.S.S. ENTERPRISE · NCC-1701</div>
+    </div>
+    <div class="subbar">AUTO-DESTRUCT SEQUENCE SIMULATOR — INSPIRED BY STAR TREK III: THE SEARCH FOR SPOCK</div>
+
+    <div class="panel">
+      <h2>MISSION BRIEFING</h2>
+      <p>
+        The Enterprise has been crippled and boarded. Only one command officer remains
+        aboard. Starfleet regulations require the vessel be denied to hostile forces —
+        the ship must not be allowed to fall into enemy hands.
+      </p>
+      <p>
+        Standard protocol calls for three command officers to jointly authorize the
+        auto-destruct. With the bridge lost and the crew already evacuated, you alone
+        must enter all three authorization codes before the boarding party reaches
+        the bridge.
+      </p>
+      <p class="mono" style="color:var(--amber);">
+        "Computer... this is Admiral James T. Kirk..."
+      </p>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div class="toggle">
+          <input type="checkbox" id="voiceToggle" checked>
+          <label for="voiceToggle">Enable computer voice (speech synthesis)</label>
+        </div>
+        <div class="toggle">
+          <label for="durationSelect">Countdown length:</label>
+          <select id="durationSelect">
+            <option value="30">30 seconds</option>
+            <option value="60" selected>60 seconds</option>
+            <option value="300">5 minutes (realistic)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="center">
+      <button class="btn" id="beginBtn">BEGIN AUTHORIZATION SEQUENCE</button>
+    </div>
+    <p class="footer-note">Fan-made, non-commercial simulator for entertainment purposes. Star Trek is a trademark of Paramount / CBS Studios.</p>
+  </div>
+
+  <!-- AUTH -->
+  <div class="screen" id="screen-auth">
+    <div class="lcars-header">
+      <div class="elbow"></div>
+      <div class="titlebar">DESTRUCT SEQUENCE AUTHORIZATION</div>
+    </div>
+    <div class="subbar" id="stageSubbar">STAGE 1 OF 3 — COMMAND CODE REQUIRED</div>
+
+    <div class="stage-track">
+      <div class="stage-dot" id="dot1"></div>
+      <div class="stage-dot" id="dot2"></div>
+      <div class="stage-dot" id="dot3"></div>
+    </div>
+
+    <div class="panel">
+      <div id="stagePrompt" class="mono"></div>
+      <div class="code-card" id="codeCard" style="margin-top:12px;"></div>
+
+      <div class="row" style="margin-top:16px;">
+        <input type="text" id="codeInput" class="mono" placeholder="ENTER CODE" autocomplete="off">
+        <button class="btn" id="submitCodeBtn">TRANSMIT CODE</button>
+      </div>
+      <p id="codeError" style="color:var(--redbright);min-height:1.2em;"></p>
+    </div>
+
+    <div class="panel">
+      <h2 style="font-size:1em;color:#999;">COMPUTER LOG</h2>
+      <div class="log" id="authLog"></div>
+    </div>
+  </div>
+
+  <!-- COUNTDOWN -->
+  <div class="screen" id="screen-countdown">
+    <div class="lcars-header">
+      <div class="elbow" style="background:var(--red);"></div>
+      <div class="titlebar" style="background:var(--red);color:#fff;">SELF-DESTRUCT SEQUENCE ACTIVE</div>
+    </div>
+    <div class="subbar" style="background:var(--red);color:#fff;">ALL PERSONNEL MUST EVACUATE THIS VESSEL</div>
+
+    <div class="panel">
+      <div class="clock" id="clock">01:00</div>
+    </div>
+
+    <div class="panel">
+      <div class="log" id="countdownLog"></div>
+    </div>
+
+    <div class="center">
+      <button class="btn red" id="abortBtn">ABORT SELF-DESTRUCT SEQUENCE</button>
+    </div>
+  </div>
+
+  <!-- AFTERMATH -->
+  <div class="screen" id="screen-aftermath">
+    <div class="panel center" id="aftermathPanel">
+      <h1 id="aftermathTitle">SEQUENCE COMPLETE</h1>
+      <p id="aftermathText"></p>
+      <button class="btn blue" id="restartBtn">RUN SIMULATION AGAIN</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- utility ----------
+  const $ = (id) => document.getElementById(id);
+  const screens = {
+    intro: $('screen-intro'),
+    auth: $('screen-auth'),
+    countdown: $('screen-countdown'),
+    aftermath: $('screen-aftermath'),
+  };
+  function showScreen(name){
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    screens[name].classList.add('active');
+  }
+
+  // ---------- audio: simple tone/klaxon via WebAudio, no external assets ----------
+  let audioCtx = null;
+  function getCtx(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioCtx;
+  }
+  function beep(freq, duration, type, gainVal){
+    try{
+      const ctx = getCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = gainVal != null ? gainVal : 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+      osc.stop(ctx.currentTime + duration + 0.02);
+    }catch(e){ /* audio unavailable, ignore */ }
+  }
+  function confirmBeep(){ beep(880, 0.12, 'square', 0.06); setTimeout(()=>beep(1320,0.1,'square',0.05),90); }
+  function errorBeep(){ beep(180, 0.25, 'sawtooth', 0.08); }
+  function klaxonPulse(){ beep(440, 0.35, 'square', 0.05); setTimeout(()=>beep(660,0.35,'square',0.05), 220); }
+  function explosionBoom(){
+    try{
+      const ctx = getCtx();
+      const bufferSize = ctx.sampleRate * 1.6;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for(let i=0;i<bufferSize;i++){
+        data[i] = (Math.random()*2-1) * Math.pow(1 - i/bufferSize, 2);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 500;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.6;
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start();
+    }catch(e){}
+  }
+
+  // ---------- speech synthesis ----------
+  let voiceEnabled = true;
+  let computerVoice = null;
+  function pickVoice(){
+    if(!('speechSynthesis' in window)) return;
+    const voices = speechSynthesis.getVoices();
+    if(!voices || !voices.length) return;
+    computerVoice =
+      voices.find(v => /female/i.test(v.name)) ||
+      voices.find(v => /en-US/i.test(v.lang)) ||
+      voices[0];
+  }
+  if('speechSynthesis' in window){
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
+  function speak(text){
+    if(!voiceEnabled || !('speechSynthesis' in window)) return;
+    try{
+      const utter = new SpeechSynthesisUtterance(text);
+      if(computerVoice) utter.voice = computerVoice;
+      utter.rate = 0.95;
+      utter.pitch = 0.9;
+      speechSynthesis.speak(utter);
+    }catch(e){}
+  }
+
+  // ---------- log helpers ----------
+  function logLine(container, cls, text){
+    const div = document.createElement('div');
+    div.className = 'line ' + cls;
+    div.textContent = text;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // ---------- destruct stages ----------
+  const STAGES = [
+    {
+      code: "1-1A",
+      subbar: "STAGE 1 OF 3 — COMMAND CODE REQUIRED",
+      prompt: 'Speak your authorization: "Computer, this is Admiral James T. Kirk. Destruct sequence one, code 1-1A."',
+      compReply: "Voice and code verified. Working.",
+    },
+    {
+      code: "1-1A-2B",
+      subbar: "STAGE 2 OF 3 — COMMAND CODE REQUIRED",
+      prompt: 'Second authorization: "Computer, this is Admiral James T. Kirk. Destruct sequence two, code 1-1A-2B."',
+      compReply: "Voice and code verified. Working.",
+    },
+    {
+      code: "1-1A-2B-3C",
+      subbar: "STAGE 3 OF 3 — FINAL COMMAND CODE REQUIRED",
+      prompt: 'Final authorization: "Computer, this is Admiral James T. Kirk. Destruct sequence three, code 1-1A-2B-3C."',
+      compReply: "Voice and code verified. Destruct sequence complete and engaged.",
+    },
+  ];
+
+  let stageIndex = 0;
+  let countdownSeconds = 60;
+  let countdownTimer = null;
+  let remaining = 0;
+  let aborted = false;
+
+  function normalizeCode(s){
+    return s.trim().toUpperCase().replace(/[\s_]+/g,'').replace(/–|—/g,'-');
+  }
+
+  function renderStage(){
+    const st = STAGES[stageIndex];
+    $('stageSubbar').textContent = st.subbar;
+    $('stagePrompt').textContent = st.prompt;
+    $('codeCard').textContent = "AUTHORIZATION CODE: " + st.code;
+    $('codeInput').value = '';
+    $('codeError').textContent = '';
+    $('codeInput').focus();
+
+    for(let i=1;i<=3;i++){
+      $('dot'+i).classList.toggle('done', i-1 < stageIndex);
+    }
+  }
+
+  function submitCode(){
+    const st = STAGES[stageIndex];
+    const val = normalizeCode($('codeInput').value);
+    const expected = normalizeCode(st.code);
+    const authLog = $('authLog');
+
+    logLine(authLog, 'officer', 'KIRK: Destruct sequence ' + (stageIndex+1) + ', code ' + st.code + '.');
+
+    if(val !== expected){
+      errorBeep();
+      $('codeError').textContent = 'COMPUTER: Code not recognized. Please re-enter.';
+      logLine(authLog, 'sys', 'COMPUTER: Code not recognized.');
+      return;
+    }
+
+    $('codeError').textContent = '';
+    confirmBeep();
+    logLine(authLog, 'comp', 'COMPUTER: ' + st.compReply);
+    speak(st.compReply);
+
+    for(let i=1;i<=3;i++){
+      $('dot'+i).classList.toggle('done', i-1 <= stageIndex);
+    }
+
+    stageIndex++;
+    if(stageIndex >= STAGES.length){
+      setTimeout(startCountdown, 1400);
+    } else {
+      setTimeout(renderStage, 900);
+    }
+  }
+
+  // ---------- countdown ----------
+  function fmt(sec){
+    const m = Math.floor(sec/60).toString().padStart(2,'0');
+    const s = Math.floor(sec%60).toString().padStart(2,'0');
+    return m + ':' + s;
+  }
+
+  function startCountdown(){
+    aborted = false;
+    countdownSeconds = parseInt($('durationSelect').value, 10) || 60;
+    remaining = countdownSeconds;
+    showScreen('countdown');
+    $('redAlert').classList.add('on');
+    $('countdownLog').innerHTML = '';
+    logLine($('countdownLog'), 'comp', 'COMPUTER: Destruct sequence complete and engaged. This vessel will self-destruct in ' + fmt(remaining) + '.');
+    speak('Destruct sequence complete and engaged. This vessel will self-destruct in ' + Math.floor(remaining/60) + ' minutes.');
+    updateClock();
+
+    const announceAt = new Set([
+      Math.floor(countdownSeconds*0.5),
+      30, 20, 10, 5, 4, 3, 2, 1
+    ]);
+
+    countdownTimer = setInterval(() => {
+      remaining--;
+      updateClock();
+      klaxonTick();
+
+      if(announceAt.has(remaining) && remaining > 0){
+        const msg = remaining > 5
+          ? 'This vessel will self-destruct in ' + remaining + ' seconds.'
+          : remaining.toString();
+        logLine($('countdownLog'), 'comp', 'COMPUTER: ' + msg);
+        speak(remaining <= 5 ? remaining.toString() : msg);
+      }
+
+      if(remaining <= 0){
+        clearInterval(countdownTimer);
+        detonate();
+      }
+    }, 1000);
+  }
+
+  function updateClock(){
+    $('clock').textContent = fmt(Math.max(remaining,0));
+  }
+
+  let tickCount = 0;
+  function klaxonTick(){
+    tickCount++;
+    if(tickCount % 2 === 0){
+      beep(520, 0.12, 'square', 0.03);
+    }
+  }
+
+  function abortSequence(){
+    if(countdownTimer){
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+    aborted = true;
+    $('redAlert').classList.remove('on');
+    logLine($('countdownLog'), 'sys', 'COMPUTER: Self-destruct sequence terminated.');
+    speak('Self destruct sequence terminated.');
+    setTimeout(() => showAftermath(false), 1200);
+  }
+
+  // ---------- detonation ----------
+  function detonate(){
+    explosionBoom();
+    speak('Detonation.');
+    runExplosionFX();
+    $('flashWhite').style.transition = 'opacity .05s';
+    $('flashWhite').style.opacity = '1';
+    setTimeout(() => {
+      $('flashWhite').style.transition = 'opacity 1.4s';
+      $('flashWhite').style.opacity = '0';
+    }, 120);
+    $('redAlert').classList.remove('on');
+    setTimeout(() => showAftermath(true), 2600);
+  }
+
+  function runExplosionFX(){
+    const canvas = $('fx');
+    canvas.style.display = 'block';
+    const ctx = canvas.getContext('2d');
+    function resize(){
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    const cx = canvas.width/2, cy = canvas.height/2;
+    const particles = [];
+    const N = 160;
+    for(let i=0;i<N;i++){
+      const angle = Math.random()*Math.PI*2;
+      const speed = 2 + Math.random()*9;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle)*speed,
+        vy: Math.sin(angle)*speed,
+        life: 60 + Math.random()*40,
+        maxLife: 60 + Math.random()*40,
+        size: 2 + Math.random()*4,
+        hue: Math.random() < 0.5 ? 30 : 0,
+      });
+    }
+    let frame = 0;
+    function step(){
+      frame++;
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      let alive = false;
+      for(const p of particles){
+        if(p.life <= 0) continue;
+        alive = true;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.98;
+        p.vy *= 0.98;
+        p.life--;
+        const alpha = Math.max(p.life / p.maxLife, 0);
+        ctx.beginPath();
+        ctx.fillStyle = 'hsla(' + p.hue + ', 100%, ' + (50+alpha*40) + '%, ' + alpha + ')';
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+        ctx.fill();
+      }
+      if(alive && frame < 240){
+        requestAnimationFrame(step);
+      } else {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        canvas.style.display = 'none';
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  // ---------- aftermath ----------
+  function showAftermath(destroyed){
+    showScreen('aftermath');
+    const panel = $('aftermathPanel');
+    if(destroyed){
+      panel.style.borderTop = '4px solid var(--red)';
+      $('aftermathTitle').textContent = 'U.S.S. ENTERPRISE — DESTROYED';
+      $('aftermathText').textContent =
+        'The self-destruct sequence has completed. The vessel is gone rather than surrendered to the enemy. ' +
+        '"My God, Bones... what have I done?" — "What you had to do. What you always do. Turn death into a fighting chance to live."';
+    } else {
+      panel.style.borderTop = '4px solid var(--blue)';
+      $('aftermathTitle').textContent = 'SELF-DESTRUCT SEQUENCE TERMINATED';
+      $('aftermathText').textContent =
+        'The auto-destruct was aborted before detonation. The Enterprise remains intact.';
+    }
+  }
+
+  function resetAll(){
+    stageIndex = 0;
+    aborted = false;
+    tickCount = 0;
+    $('authLog').innerHTML = '';
+    $('countdownLog').innerHTML = '';
+    $('flashWhite').style.opacity = '0';
+    $('redAlert').classList.remove('on');
+    renderStage();
+    showScreen('auth');
+  }
+
+  // ---------- wire up events ----------
+  $('beginBtn').addEventListener('click', () => {
+    voiceEnabled = $('voiceToggle').checked;
+    stageIndex = 0;
+    $('authLog').innerHTML = '';
+    logLine($('authLog'), 'sys', 'Bridge access secured. Boarding party inbound. Beginning authorization sequence.');
+    renderStage();
+    showScreen('auth');
+  });
+
+  $('submitCodeBtn').addEventListener('click', submitCode);
+  $('codeInput').addEventListener('keydown', (e) => {
+    if(e.key === 'Enter') submitCode();
+  });
+
+  $('abortBtn').addEventListener('click', () => {
+    if(confirm('Abort the self-destruct sequence?')){
+      abortSequence();
+    }
+  });
+
+  $('restartBtn').addEventListener('click', resetAll);
+
+  $('voiceToggle').addEventListener('change', (e) => {
+    voiceEnabled = e.target.checked;
+  });
+
+})();
+</script>
+
+</body>
+</html>
